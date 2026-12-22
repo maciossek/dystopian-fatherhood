@@ -104,23 +104,24 @@ export function doorLeaf(c, open) {
 
 // ---------- people ----------
 const dadBuf = new Buf(56, 64);
-const HAIR = 0x5c5048, SKIN = 0xd0a48c, SKIN2 = 0x8c685c, ROBE = 0x788292, ROBE2 = 0x4c5462;
+export const BROWN = 0x5c5048;
+const SKIN = 0xd0a48c, SKIN2 = 0x8c685c, ROBE = 0x788292, ROBE2 = 0x4c5462;
 
-function dadHead(c, x, y, eyes = 'open') {
+function dadHead(c, x, y, eyes = 'open', HAIR = BROWN) {
   c.rect(x + 2, y, 7, 1, SKIN).rect(x + 1, y + 1, 9, 2, SKIN).rect(x, y + 3, 11, 7, SKIN).rect(x + 1, y + 10, 9, 3, 0x9c8070).rect(x + 3, y + 13, 6, 2, SKIN2);
   c.rect(x + 7, y + 2, 4, 6, HAIR).rect(x + 9, y + 1, 2, 1, HAIR).rect(x + 7, y + 6, 2, 3, SKIN2);
   c.rect(x - 2, y + 7, 2, 2, SKIN).px(x - 1, y + 6, SKIN).rect(x + 1, y + 11, 3, 1, 0x5c3434);
-  if (eyes === 'open') c.rect(x + 2, y + 5, 2, 2, 0x18141a).rect(x + 2, y + 7, 2, 1, 0xa87c78); else c.rect(x + 1, y + 6, 3, 1, 0x6c4c48);
+  if (eyes === 'gone') c.rect(x + 1, y + 5, 3, 3, 0x3c2828).rect(x + 2, y + 6, 1, 1, 0x100a0c); else if (eyes === 'open') c.rect(x + 2, y + 5, 2, 2, 0x18141a).rect(x + 2, y + 7, 2, 1, 0xa87c78); else c.rect(x + 1, y + 6, 3, 1, 0x6c4c48);
 }
 
 // Origin is the middle of the feet. The sprite faces left; dir 1 flips it.
-export function dad(c, x, { dir = -1, walk = 0, speed = 0, pose = 'stand', nod = 0, y = FLOOR, t = 0, eyes = 'open' } = {}) {
+export function dad(c, x, { dir = -1, walk = 0, speed = 0, pose = 'stand', nod = 0, y = FLOOR, t = 0, eyes = 'open', hair = BROWN, shade = 1 } = {}) {
   const b = dadBuf.clear(), X = 28, F = 62, n = Math.round(nod * 5), breathe = Math.sin(t * 2) > 0.6 ? 1 : 0;
   if (pose === 'sit') {
     b.line(X + 3, F - 14, X - 9, F - 14, 0x5c5862, 5).line(X - 10, F - 13, X - 10, F - 4, 0x4c4852, 4).rect(X - 15, F - 3, 8, 3, 0x6c6048);
     b.poly([[X - 2, F - 37], [X + 7, F - 38], [X + 11, F - 14], [X - 4, F - 12]], ROBE).poly([[X + 7, F - 38], [X + 11, F - 14], [X + 6, F - 13]], ROBE2);
     b.line(X, F - 33, X - 4, F - 20, ROBE, 4).rect(X - 7, F - 20, 4, 3, SKIN);
-    dadHead(b, X - 5, F - 52 + n + breathe, eyes);
+    dadHead(b, X - 5, F - 52 + n + breathe, eyes, hair);
   } else {
     const s = Math.sin(walk) * speed, k = Math.cos(walk) * speed, bob = Math.round(Math.abs(Math.cos(walk)) * speed * 1.4), T = F - bob;
     const leg = (o, lift, col, shoe) => { b.line(X, T - 16, X + o * 7, F - 4 - lift, col, 4).rect(X + o * 7 - 5, F - 3 - lift, 8, 3, shoe); };
@@ -134,23 +135,23 @@ export function dad(c, x, { dir = -1, walk = 0, speed = 0, pose = 'stand', nod =
       b.line(X + 5, T - 38, X + 7, T - 30, ROBE, 4).line(X + 7, T - 30, X + 2, T - 22 + st, ROBE, 3).rect(X - 1, T - 23 + st, 3, 3, SKIN).rect(X - 14, T - 35, 3, 3, SKIN);
     } else if (pose === 'ow') { b.line(X - 3, T - 38, X - 12, T - 46, ROBE, 3).rect(X - 15, T - 50, 3, 4, SKIN).line(X + 5, T - 38, X + 13, T - 45, ROBE2, 3).rect(X + 12, T - 49, 3, 4, SKIN); }
     else { b.line(X, T - 39, X + s * 5, T - 21, ROBE2, 4).rect(X + s * 5 - 2, T - 20, 4, 4, SKIN); }
-    dadHead(b, X - 11 - lean + Math.round(-nod), T - 58 + (pose === 'guitar' ? 0 : n) + breathe, eyes);
+    dadHead(b, X - 11 - lean + Math.round(-nod), T - 58 + (pose === 'guitar' ? 0 : n) + breathe, eyes, hair);
   }
-  c.blit(b, x - 28, y - 62, { flip: dir > 0 });
+  c.blit(b, x - 28, y - 62, { flip: dir > 0, shade });
 }
 
 const kidBuf = new Buf(26, 41);
-export function kid(c, x, { walk = 0, speed = 0, blink = false, shade = 1, y = FLOOR, rub = false } = {}) {
-  const b = kidBuf.clear(), skin = 0xe4c0a8, sh = 0xb08c80, hair = 0x4c382e, p = 0x8c9cb4, q = 0xb0bccc;
+export function kid(c, x, { walk = 0, speed = 0, blink = false, shade = 1, y = FLOOR, rub = false, hair = 0x4c382e, eye = 0x2c2428, rabbit = true } = {}) {
+  const b = kidBuf.clear(), skin = 0xe4c0a8, sh = 0xb08c80, p = 0x8c9cb4, q = 0xb0bccc;
   const l = Math.max(0, Math.sin(walk)) * speed * 3, r = Math.max(0, -Math.sin(walk)) * speed * 3, o = speed && Math.abs(Math.sin(walk)) > 0.7 ? 1 : 0;
   b.rect(9, 27, 3, 11 - l, p).rect(14, 27, 3, 11 - r, p).rect(8, 38 - l, 4, 2, skin).rect(14, 38 - r, 4, 2, skin);
   b.rect(8, 14 + o, 10, 14, q); for (let i = 15; i < 28; i += 3) b.rect(8, i + o, 10, 1, 0x5c7ca4);
   if (rub) b.line(7, 16 + o, 5, 19 + o, p, 2).line(5, 19 + o, 9, 11 + o, p, 2).rect(9, 9 + o, 2, 2, skin); else b.line(7, 16 + o, 6, 25 + o, p, 2).rect(5, 26 + o, 2, 2, skin);
   b.line(18, 16 + o, 19, 25 + o, q, 2).rect(19, 26 + o, 2, 2, skin);
-  b.rect(19, 28 + o, 3, 5, 0xa08c78).rect(19, 33 + o, 1, 3, 0xa08c78).rect(21, 33 + o, 1, 3, 0xa08c78).rect(18, 27 + o, 1, 2, 0xa08c78);
+  if (rabbit) b.rect(19, 28 + o, 3, 5, 0xa08c78).rect(19, 33 + o, 1, 3, 0xa08c78).rect(21, 33 + o, 1, 3, 0xa08c78).rect(18, 27 + o, 1, 2, 0xa08c78);
   b.rect(11, 12 + o, 4, 3, sh).poly([[8, 3 + o], [18, 3 + o], [19, 6 + o], [19, 11 + o], [16, 14 + o], [10, 14 + o], [7, 11 + o], [7, 6 + o]], skin).rect(7, 6 + o, 1, 5, sh);
   b.poly([[9, 1 + o], [17, 1 + o], [20, 4 + o], [20, 7 + o], [6, 7 + o], [6, 4 + o]], hair);
-  if (blink) b.rect(10, 10 + o, 2, 1, sh).rect(15, 10 + o, 2, 1, sh); else b.rect(10, 9 + o, 2, 2, 0x2c2428).rect(15, 9 + o, 2, 2, 0x2c2428);
+  if (blink) b.rect(10, 10 + o, 2, 1, sh).rect(15, 10 + o, 2, 1, sh); else b.rect(10, 9 + o, 2, 2, eye).rect(15, 9 + o, 2, 2, eye);
   if (rub) b.rect(9, 9 + o, 3, 2, skin);
   b.rect(12, 12 + o, 3, 1, 0x9c6460);
   c.blit(b, x - 13, y - 40, { shade });
@@ -165,7 +166,7 @@ export function bed(c, { front = 'empty', hug = 0, t = 0, peel = 0, lump = false
   if (front === 'empty') c.poly([[42, 121], [78, 119], [116, 121], [116, 133], [42, 133]], 0x586c84).line(42, 121, 78, 119, 0x7c90a8);
   if (front === 'dad') {
     // on his back, so his face shows
-    c.ell(37, 118, 7, 5.4, SKIN).rect(29, 114, 5, 8, HAIR).rect(39, 112, 2, 2, SKIN).rect(42, 116, 2, 4, 0x9c8070);
+    c.ell(37, 118, 7, 5.4, SKIN).rect(29, 114, 5, 8, BROWN).rect(39, 112, 2, 2, SKIN).rect(42, 116, 2, 4, 0x9c8070);
     if (awake) c.rect(36, 115, 3, 2, 0xf0e8dc).rect(37, 115, 1, 2, 0x100c10); else c.rect(36, 116, 3, 1, 0x4c3430);
     if (s) c.rect(45, 124, 72, 10, 0xb8b8b4).poly([[44, 119], [54, 114], [78, 115], [84, 120], [84, 131], [44, 131]], ROBE).line(48, 122, 76, 122, ROBE2, 2).line(84, 124, 112, 126, 0x5c5862, 5);
     c.poly([[45 + s, 120], [56 + s, 112 + br], [Math.max(84, 66 + s), 113 + br], [112, 118], [116, 122], [116, 133], [45 + s, 133]], 0x586c84).line(45 + s, 121, 45 + s, 132, 0x8ca0b8, 2);

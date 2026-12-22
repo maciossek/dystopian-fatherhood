@@ -23,7 +23,7 @@ const FONT =
   '007f414141 0204081020 004141417f 0402010204 4040404040 0003070800 ' +
   '2054547840 7f28444438 3844444428 384444287f 3854545418 00087e0902 18a4a49c78 7f08040478 00447d4000 2040403d00 7f10284400 00417f4000 7c04780478 7c08040478 3844444438 fc18242418 18242418fc 7c08040408 4854545424 04043f4424 3c4040207c 1c2040201c 3c4030403c 4428102844 4c9090907c 4464544c44';
 const GLYPHS = FONT.split(' ').map((g) => {
-  let cols = g.match(/../g).map((h) => parseInt(h, 16));
+  const cols = g.match(/../g).map((h) => parseInt(h, 16));
   while (cols.length > 1 && !cols[0]) cols.shift();
   while (cols.length > 1 && !cols[cols.length - 1]) cols.pop();
   return cols;
@@ -74,9 +74,14 @@ export class Buf {
     return this;
   }
   poly(pts, c) {
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    for (let y = Math.floor(y0); y <= y1; y++) for (let x = Math.floor(x0); x <= x1; x++) if (inPoly(pts, x + 0.5, y + 0.5)) this.px(x, y, c);
+    let y0 = 1e9, y1 = -1e9;
+    for (const [, y] of pts) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    for (let y = Math.floor(y0); y <= y1; y++) {
+      const cuts = [], Y = y + 0.5;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if (yi > Y !== yj > Y) cuts.push(((xj - xi) * (Y - yi)) / (yj - yi) + xi); }
+      cuts.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < cuts.length; i += 2) { const a = Math.ceil(cuts[i] - 0.5), b = Math.ceil(cuts[i + 1] - 0.5); if (b > a) this.rect(a, y, b - a, 1, c); }
+    }
     return this;
   }
   text(s, x, y, c, k = 1) {

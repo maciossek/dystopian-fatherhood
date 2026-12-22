@@ -1,17 +1,22 @@
-import { Buf, addLight, clamp, lerp, textWidth, wrap } from './gfx.js';
-import * as art from './art.js';
-import { Night1, NIGHT_SECONDS } from './night1.js';
-import { unlock, suspend, setRain } from './audio.js';
+import { Buf, clamp, lerp, textWidth, wrap } from './gfx.js';
+import { H } from './art.js';
+import { Night1 } from './night1.js';
+import { Night2 } from './night2.js';
+import { Night3 } from './night3.js';
+import { Night4 } from './night4.js';
+import { Night5 } from './night5.js';
+import { Night6 } from './night6.js';
+import { Night7 } from './night7.js';
+import { unlock, suspend, setRain, setDrone, setPad, setSea } from './audio.js';
 
-const { WORLD, H, FLOOR, AT } = art;
+const NIGHTS = [Night1, Night2, Night3, Night4, Night5, Night6, Night7];
 const $ = (id) => document.getElementById(id);
 const canvas = $('game'), ctx = canvas.getContext('2d', { alpha: false });
-const FLAT = art.flat(), LIGHT = art.staticLight(), DOOR = art.doorLight(), BED = art.bedLight();
-const f = new Buf(WORLD, H), light = new Float32Array(LIGHT.length);
 const GRAIN = Float32Array.from({ length: 8192 }, () => (Math.random() - 0.5) * 5);
-const DAWN = [0.13, 0.16, 0.2], INK = 0x968f86, CRAYON = 0xb83a38;
+const INK = 0x968f86, CRAYON = 0xb83a38;
+const VOICE = { kid: 0xe8d8c0, wife: 0xc8b0a4, dad: 0xa8b4c4, phone: 0x90c4d4, friend: 0xd0a878, tv: 0x7c94b8 };
 
-let vw = 320, view, image, vignette, cam = 120, night = new Night1();
+let vw = 320, view, image, vignette, cam = 120, at = 0, night = new Night1();
 const input = { left: false, right: false, yes: false, goTo: null };
 
 // ---------- layout ----------
@@ -29,75 +34,49 @@ function resize() {
 window.addEventListener('resize', resize);
 
 // ---------- drawing ----------
-function lightAt(x, y) { const o = (clamp(Math.round(y), 0, H - 1) * WORLD + clamp(Math.round(x), 0, WORLD - 1)) * 3; return [light[o], light[o + 1], light[o + 2]]; }
+// A scene paints itself unlit, gets multiplied by its light, then adds whatever glows.
+function ready(S) {
+  if (!S.f) Object.assign(S, { BASE: S.base(), LIGHT: S.light(), MAPS: S.maps?.() || [], f: new Buf(S.W, H) }, { l: new Float32Array(S.W * H * 3) });
+  return S;
+}
 
 function render() {
-  const n = night, { dad: d, kid: k, t } = n;
-  f.copy(FLAT);
-  // back to front, unlit
-  if (d.pose !== 'guitar') art.guitar(f, AT.guitar, FLOOR);
-  art.chair(f, false);
-  art.doorLeaf(f, n.open);
-  art.bed(f, { front: k.mode === 'bed' ? 'kid' : d.pose === 'bed' ? 'dad' : 'empty', hug: n.hug, t, peel: n.peel, lump: n.lump, awake: d.eyes === 'open' });
-  for (const o of n.toys) {
-    if (o.kind === 'duck') f.ell(o.x, 158, 5, 3.4, 0xe0b438).ell(o.x + 4, 153, 3, 3, 0xe0b438).rect(o.x + 7, 153, 2, 2, 0xd07030).px(o.x + 5, 152, 0x181010);
-    else if (o.live) f.rect(o.x - 3, 150, 7, 4, 0xc84038).rect(o.x - 2, 148, 2, 2, 0xe06858).rect(o.x + 1, 148, 2, 2, 0xe06858);
-  }
-  if (d.pose !== 'bed') art.dad(f, d.x, { dir: d.dir, walk: d.walk, speed: clamp(Math.abs(d.v) / 50), pose: d.pose, nod: d.pose === 'guitar' ? n.strum : d.nod, t, eyes: d.pose === 'sit' && n.phase === 'play' ? 'closed' : 'open' });
-  art.chair(f, true); art.lamp(f); art.curtain(f);
-
-  // light
-  const x0 = Math.round(cam), x1 = Math.min(WORLD, x0 + vw), spill = n.open * (1 - n.dawn * 0.6), warm = n.warm, dawn = n.dawn;
-  for (let i = 0; i < light.length; i++) light[i] = LIGHT[i] + DOOR[i] * spill + BED[i] * warm + DAWN[i % 3] * dawn;
-  if (d.pose !== 'bed') {
-  const wash = d.pose === 'phone' ? { r: 48, i: 0.75, col: [0.55, 0.85, 1.1] } : { r: 46, i: 0.4, col: [0.72, 0.74, 0.85] };
-  addLight(light, WORLD, H, { x: d.x + (d.pose === 'phone' ? -12 : 0), y: 112, steps: 5, ...wash });
-  }
-  for (let y = 0; y < H; y++) for (let x = x0, o = (y * WORLD + x0) * 3; x < x1; x++, o += 3) { f.d[o] *= light[o]; f.d[o + 1] *= light[o + 1]; f.d[o + 2] *= light[o + 2]; }
-
-  // things that glow, and him
-  art.windowView(f, t);
-  art.door(f, n.open, n.phase === 'play' ? n.noise : 0);
-  const ticking = n.clock ?? `0:${String(Math.ceil(n.left)).padStart(2, '0')}`;
-  const hot = n.phase === 'play' && n.left < 6 && n.left % 1 > 0.5 ? 0xff5040 : 0xc02c24;
-  f.textC(ticking, 310, 55, hot).rect(296, 65, Math.round(28 * clamp(n.left / NIGHT_SECONDS)), 1, 0x701814);
-  if (d.pose === 'phone') f.rect(d.x + (d.dir < 0 ? -17 : 15), 105, 2, 7, 0xe0f4ff); else f.rect(312, 120, 8, 2, 0x34505c);
-  if (k.mode === 'side' || k.mode === 'room') {
-    const side = k.mode === 'side', shade = lightAt(k.x, side ? 134 : 122).map((v) => Math.min(1, v * 0.8 + 0.16));
-    if (side) { f.darken([[k.x - 6, k.foot], [k.x + 6, k.foot], [k.x - 14, k.foot + 8], [k.x - 44, k.foot + 9]], 0.45, FLOOR); art.kidSide(f, k.x, k.foot, { ...k, shade }); } else art.kid(f, k.x, { ...k, shade });
-  }
-  post(x0);
+  const n = night, S = ready(n.scene), { f, l: light, W } = S;
+  f.copy(S.BASE);
+  S.draw(f, n);
+  const x0 = Math.round(cam), x1 = Math.min(W, x0 + vw), k = S.mix?.(n) || [], amb = S.ambient?.(n) || [0, 0, 0];
+  // only the part of the room on screen
+  const rows = (fn) => { for (let y = 0; y < H; y++) fn((y * W + x0) * 3, (y * W + x1) * 3); };
+  rows((a, b) => { for (let i = a; i < b; i++) light[i] = S.LIGHT[i] + amb[i % 3]; });
+  S.MAPS.forEach((m, j) => { const w = k[j]; if (w > 0.004) rows((a, b) => { for (let i = a; i < b; i++) light[i] += m[i] * w; }); });
+  S.dyn?.(light, n);
+  for (let y = 0; y < H; y++) for (let x = x0, o = (y * W + x0) * 3; x < x1; x++, o += 3) { f.d[o] *= light[o]; f.d[o + 1] *= light[o + 1]; f.d[o + 2] *= light[o + 2]; }
+  S.glow?.(f, n, (x, y) => { const o = (clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)) * 3; return [light[o], light[o + 1], light[o + 2]]; });
+  post(f, x0);
 }
 
 // Close-up on the bed. A portrait view is already that tight.
 const zoom = () => (night.zoom && vw >= 240 ? 2 : 1);
 const top = () => (zoom() === 2 ? 74 : 0);
 
-// World position just above whoever is talking.
-function speaker() {
-  const { speech: { who }, kid: k, dad: d } = night;
-  if (who === 'kid') return k.mode === 'bed' ? [44, 97] : k.mode === 'room' ? [k.x, 98] : [k.x, 97];
-  if (who === 'wife') return [28, 97];
-  if (who === 'phone') return [d.x - 14, 92];
-  return d.pose === 'bed' ? [40, 97] : [d.x, d.pose === 'sit' ? 86 : 78];
-}
-
-function post(x0) {
-  const n = night, v = view.d, shake = n.shake > 0 ? Math.round(Math.sin(n.t * 70) * n.shake * 2) : 0;
-  const Z = zoom(), y0 = top(), soft = n.zoom ? 0.55 : 0;
+function post(f, x0) {
+  const n = night, v = view.d, W = f.w, shake = n.shake > 0 ? Math.round(Math.sin(n.t * 70) * n.shake * 2) : 0;
+  const Z = zoom(), y0 = top(), soft = n.zoom ? 0.55 : 0, B = Math.max(1, Math.round(n.blur)), half = B >> 1;
   for (let y = 0; y < H; y++) for (let x = 0; x < vw; x++) {
-    const s = ((y0 + ((y / Z) | 0)) * WORLD + clamp(((x / Z) | 0) + x0 + shake, 0, WORLD - 1)) * 3, o = (y * vw + x) * 3, k = lerp(vignette[y * vw + x], 1, soft);
+    const bx = B > 1 ? Math.min(vw - 1, x - (x % B) + half) : x, by = B > 1 ? Math.min(H - 1, y - (y % B) + half) : y;
+    const s = ((y0 + ((by / Z) | 0)) * W + clamp(((bx / Z) | 0) + x0 + shake, 0, W - 1)) * 3, o = (y * vw + x) * 3, k = lerp(vignette[y * vw + x], 1, soft);
     v[o] = f.d[s] * k; v[o + 1] = f.d[s + 1] * k; v[o + 2] = f.d[s + 2] * k;
   }
   // eyelids
   if (n.lids > 0) for (let x = 0; x < vw; x++) {
-    const c = 14 * (1 - ((x - vw / 2) / (vw / 2)) ** 2), top = Math.round(n.lids * (92 + 14) - c), bot = Math.round(H - (n.lids * (92 + 14) - c));
-    if (top > 0) view.rect(x, 0, 1, top, 0x020203); if (bot < H) view.rect(x, bot, 1, H - bot, 0x020203);
+    const c = 14 * (1 - ((x - vw / 2) / (vw / 2)) ** 2), up = Math.round(n.lids * (92 + 14) - c), bot = Math.round(H - (n.lids * (92 + 14) - c));
+    if (up > 0) view.rect(x, 0, 1, up, 0x020203); if (bot < H) view.rect(x, bot, 1, H - bot, 0x020203);
   }
-  hud(x0);
-  const px = image.data, g0 = (Math.floor(n.t * 12) * 1237) & 8191, dim = 1 - n.fade * (n.phase === 'title' ? 0 : 1), base = n.phase === 'title' ? 0.62 : 1;
+  const intro = n.phase === 'intro', title = n.phase === 'title';
+  if (intro) { view.rect(0, 0, vw, H, 0); if (n.pt > 0.4) view.textC(`night ${n.no}`, vw / 2, 86, INK); } else hud(x0);
+  const px = image.data, g0 = (Math.floor(n.t * 12) * 1237) & 8191, m = title ? 0.62 : intro ? 1 : 1 - n.fade;
   for (let i = 0, o = 0; i < v.length; i += 3, o += 4) {
-    const g = GRAIN[(i / 3 + g0) & 8191], m = dim * base;
+    const g = GRAIN[(i / 3 + g0) & 8191];
     px[o] = Math.round((v[i] * m + g) / 5) * 5; px[o + 1] = Math.round((v[i + 1] * m + g) / 5) * 5; px[o + 2] = Math.round((v[i + 2] * m + g) / 5) * 5; px[o + 3] = 255;
   }
   ctx.putImageData(image, 0, 0);
@@ -105,36 +84,33 @@ function post(x0) {
 
 function hud(x0) {
   const n = night;
-  if (n.phase === 'title') return;
-  if (n.showList && n.phase !== 'out' && n.phase !== 'card') n.list.forEach((l, i) => {
+  if (n.phase === 'title' || n.phase === 'out' || n.phase === 'card') return;
+  if (n.showList) n.list.forEach((l, i) => {
     const y = 7 + i * 10, w = textWidth(l.t);
-    view.text(l.t, 7, y, l.done ? 0x4a4744 : l.mine ? 0x4a4744 : INK);
+    view.text(l.t, 7, y, l.done || l.mine ? 0x4a4744 : l.crayon ? CRAYON : INK);
     if (l.done) view.rect(6, y + 3, w + 2, 1, 0x6c6660);
     if (l.mine) view.line(5, y + 4, 8 + w, y + 2, CRAYON).text('mine', 12 + w, y, CRAYON);
   });
-  // keep the time visible when the wall clock is off screen
-  if (n.phase === 'play' && (292 < x0 || 328 > x0 + vw)) { const s = `0:${String(Math.ceil(n.left)).padStart(2, '0')}`; view.text(s, vw - 8 - textWidth(s), 7, n.left < 6 ? 0xff5040 : 0xc8382e); }
-  if (n.draft != null) { const s = `${n.draft}${n.t % 0.6 < 0.3 ? '_' : ''}`, x = clamp(n.dad.x - x0 - 46, 4, vw - 76); view.rect(x, 72, 72, 13, 0x0c1216).frame(x, 72, 72, 13, 0x40606c).text(s, x + 5, 75, 0xb0dce8); }
+  if (n.clockShown?.(x0, vw)) { const s = `0:${String(Math.ceil(n.left)).padStart(2, '0')}`; view.text(s, vw - 8 - textWidth(s), 7, n.left < 6 ? 0xff5040 : 0xc8382e); }
+  if (n.draft != null) { const s = `${n.draft}${n.t % 0.6 < 0.3 ? '_' : ''}`, x = clamp(n.dad.x - x0 - 46, 4, vw - 76); view.rect(x, 54, 72, 13, 0x0c1216).frame(x, 54, 72, 13, 0x40606c).text(s, x + 5, 57, 0xb0dce8); }
   if (n.speech) {
-    const s = n.speech, Z = zoom(), [ax, ay] = speaker(), wx = (ax - x0) * Z, wy = (ay - top()) * Z, lines = wrap(s.text, Math.min(vw - 16, 150)), w = Math.max(...lines.map((l) => textWidth(l)));
-    const x = clamp(Math.round(wx - w / 2), 6, vw - w - 6), y = Math.max(n.showList ? 50 : 10, wy - lines.length * 10);
-    const c = { kid: 0xe8d8c0, wife: 0xc8b0a4, dad: 0xa8b4c4, phone: 0x90c4d4 }[s.who];
+    const s = n.speech, Z = zoom(), [ax, ay, below] = n.speaker(s.who), wx = (ax - x0) * Z, wy = (ay - top()) * Z, lines = wrap(s.text, Math.min(vw - 16, 150)), w = Math.max(...lines.map((l) => textWidth(l)));
+    const x = clamp(Math.round(wx - w / 2), 6, vw - w - 6), y = below ? Math.round(wy) : Math.max(n.showList ? 10 + n.list.length * 10 : 10, Math.round(wy) - lines.length * 10);
     let shown = Math.floor(s.shown);
-    view.rect(x - 4, y - 3, w + 8, lines.length * 10 + 4, 0x050507).rect(clamp(wx, x, x + w), y + lines.length * 10 + 1, 2, 4, 0x050507);
-    for (const [i, l] of lines.entries()) { view.text(l.slice(0, Math.max(0, shown)), x, y + i * 10, c); shown -= l.length + 1; }
+    view.rect(x - 4, y - 3, w + 8, lines.length * 10 + 4, 0x050507).rect(clamp(wx, x, x + w), below ? y - 7 : y + lines.length * 10 + 1, 2, 4, 0x050507);
+    for (const [i, l] of lines.entries()) { view.text(l.slice(0, Math.max(0, shown)), x, y + i * 10, VOICE[s.who]); shown -= l.length + 1; }
   }
-  // the only score that matters
-  if (n.inBed && n.slept > 0.2 && n.lids > 0.6 && n.phase !== 'given') view.textC(`asleep 0:${String(Math.floor(n.slept)).padStart(2, '0')}`, vw / 2, 164, 0x5c6470);
+  const score = n.score?.();
+  if (score) view.textC(score, vw / 2, 164, 0x5c6470);
 }
 
 // ---------- loop ----------
-let cut = false;
+let cut = true;
 function camera(dt) {
   const n = night;
   if (n.zoom) { cam = 0; cut = true; return; } // the way back is hidden in black, so jump
-  const focus = n.phase === 'title' ? 330 : n.phase === 'morning' ? n.dad.x - 14 : n.dad.x + n.dad.dir * 12;
-  const to = clamp(focus - vw / 2, 0, WORLD - vw);
-  if (cut) { cam = to; cut = false; } else cam += (to - cam) * Math.min(1, dt * 4);
+  const to = clamp(n.focus(vw) - vw / 2, 0, n.scene.W - vw);
+  if (cut || n.cut) { cam = to; cut = n.cut = false; } else cam += (to - cam) * Math.min(1, dt * 4);
 }
 let last = 0, acc = 0, shownMain, shownSide, shownWalk;
 function step(dt) {
@@ -149,18 +125,17 @@ function frame(now) {
   if (ran) { render(); labels(); }
 }
 function labels() {
-  const b = night.buttons();
-  if (b.main !== shownMain) { shownMain = b.main; $('main').textContent = b.main || ''; $('main').classList.toggle('off', !b.main); $('main').classList.toggle('yes', b.main === 'Yes'); if (b.main !== 'Yes') input.yes = false; }
-  const canWalk = night.phase === 'play' || night.phase === 'awake';
-  if (canWalk !== shownWalk) { shownWalk = canWalk; document.body.classList.toggle('still', !canWalk); }
-  $('keys').hidden = !canWalk && !night.asking;
-  const keys = night.asking ? `Hold Space: yes.${b.side ? ` Down: ${b.side.toLowerCase()}.` : ''}` : 'Arrows to walk. Space to act.';
-  if ($('keys').textContent !== keys) $('keys').textContent = keys;
+  const b = night.buttons(), canWalk = night.walking;
+  if (b.main !== shownMain) { shownMain = b.main; $('main').textContent = b.main || ''; $('main').classList.toggle('off', !b.main); $('main').classList.toggle('yes', !!b.hold); input.yes = false; }
   if (b.side !== shownSide) { shownSide = b.side; $('side').textContent = b.side || ''; $('side').classList.toggle('off', !b.side); }
+  if (canWalk !== shownWalk) { shownWalk = canWalk; document.body.classList.toggle('still', !canWalk); }
+  const keys = canWalk ? 'Arrows to walk. Space to act.' : [b.main && `${b.hold ? 'Hold space' : 'Space'}: ${b.main.toLowerCase()}.`, b.side && `Down: ${b.side.toLowerCase()}.`].filter(Boolean).join(' ');
+  $('keys').hidden = !keys;
+  if ($('keys').textContent !== keys) $('keys').textContent = keys;
 }
 
 // ---------- input ----------
-const press = () => { unlock(); input.goTo = null; if (night.asking) { input.yes = true; navigator.vibrate?.(20); } else night.act(); };
+const press = () => { unlock(); input.goTo = null; if (night.buttons().hold) { input.yes = true; navigator.vibrate?.(20); } else night.act(); };
 const pressSide = () => { unlock(); input.goTo = null; night.side(); };
 function hold(el, down, up) {
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('down'); down(); });
@@ -172,7 +147,7 @@ hold($('right'), () => walk('right', true), () => walk('right', false));
 hold($('main'), press, () => { input.yes = false; });
 hold($('side'), pressSide);
 canvas.addEventListener('pointerdown', (e) => {
-  if (night.phase === 'title') return;
+  if (!night.walking) return;
   const r = canvas.getBoundingClientRect(); unlock(); input.goTo = ((e.clientX - r.left) / r.width) * vw + cam;
 });
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
@@ -180,7 +155,7 @@ window.addEventListener('keydown', (e) => {
   if (KEYS[e.code]) { walk(KEYS[e.code], true); e.preventDefault(); }
   if (e.target.closest?.('.panel')) return; // Enter and Space belong to the focused panel button
   if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { press(); e.preventDefault(); }
-  if ((e.code === 'KeyE' || e.code === 'ArrowDown' || e.code === 'KeyS') && !e.repeat) { if (night.free) press(); else pressSide(); e.preventDefault(); }
+  if ((e.code === 'KeyE' || e.code === 'ArrowDown' || e.code === 'KeyS') && !e.repeat) { if (night.walking) press(); else pressSide(); e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => { if (KEYS[e.code]) input[KEYS[e.code]] = false; if (e.code === 'Space' || e.code === 'Enter') input.yes = false; });
 const letGo = () => { input.left = input.right = input.yes = false; };
@@ -190,17 +165,41 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 // ---------- panels ----------
-function begin() { unlock(); setRain(0.16, 0.5); $('title').hidden = true; $('end').hidden = true; document.body.classList.add('playing'); document.activeElement?.blur(); night.start(); }
+const KEY = 'me-time';
+const saved = () => { try { return clamp(+localStorage.getItem(KEY) || 0, 0, NIGHTS.length - 1); } catch { return 0; } };
+const save = (i) => { try { localStorage.setItem(KEY, i); } catch { /* private window */ } };
+
+function open(i) {
+  at = i; night = new NIGHTS[i](); cut = true;
+  setPad(0, 0.5); setDrone(0, 0.5); setSea(0, 0.5);
+  $('end').hidden = true;
+  if (night.titled) {
+    document.body.classList.remove('playing'); $('title').hidden = false;
+    const s = i === 0 ? saved() : 0;
+    $('resume').hidden = !s; $('resume').textContent = s ? `Back to night ${new NIGHTS[s]().no}` : '';
+  } else begin();
+}
+function begin() {
+  unlock(); setRain(0.16, 0.5); if (at) save(at);
+  $('title').hidden = true; $('end').hidden = true; document.body.classList.add('playing'); document.activeElement?.blur();
+  if (night.titled) night.start(); else night.go('intro');
+}
 function finish() {
   night.go('card');
-  const s = Math.max(1, Math.round(night.slept)), done = night.list.filter((l) => l.done).length;
-  $('slept').textContent = `You slept ${s} second${s === 1 ? '' : 's'}.`;
-  $('done').textContent = `You did ${['nothing', 'one thing', 'two things', 'three things'][done]} for yourself.`;
+  const r = night.result?.();
+  if (!r) return open(at + 1); // straight on, no card
+  $('night').textContent = r.title || `Night ${night.no}`;
+  $('lines').replaceChildren(...r.lines.map((t) => Object.assign(document.createElement('p'), { textContent: t })));
+  $('again').textContent = r.button;
+  if (at === NIGHTS.length - 1) save(0); else save(at + 1);
   document.body.classList.remove('playing'); $('end').hidden = false; $('again').focus();
 }
 $('start').addEventListener('click', begin);
-$('again').addEventListener('click', () => { night = new Night1(); begin(); });
+$('resume').addEventListener('click', () => { unlock(); open(saved()); if (night.titled) begin(); });
+$('again').addEventListener('click', () => open((at + 1) % NIGHTS.length));
 
-resize(); cam = clamp(330 - vw / 2, 0, WORLD - vw); night.fade = 0;
-if (location.search.includes('debug')) window.game = { get night() { return night; }, input, step, render };
+resize();
+const wanted = clamp((+new URLSearchParams(location.search).get('night') || 1) - 1, 0, NIGHTS.length - 1); // ?night=3 jumps ahead
+open(wanted);
+if (location.search.includes('debug')) window.game = { get night() { return night; }, input, step, render, open };
 requestAnimationFrame(frame);

@@ -29,6 +29,18 @@ export function setPad(v, time = 0.6, bend = 0) {
   pad.gain.setTargetAtTime(v, ac.currentTime, time);
   padOsc.forEach((o, i) => o.detune.setTargetAtTime(-bend * (60 + i * 55), ac.currentTime, 0.1));
 }
+// The sea, far away. Made on first use, like the pad.
+let sea;
+export function setSea(v, time = 1) {
+  if (!ac) return;
+  if (!sea) {
+    const n = ac.sampleRate * 7, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    let b = 0; for (let i = 0; i < n; i++) { b = b * 0.9 + (Math.random() * 2 - 1) * 0.2; d[i] = b * Math.sin((Math.PI * i) / n) ** 3; }
+    const src = ac.createBufferSource(), lp = ac.createBiquadFilter(); src.buffer = buf; src.loop = true; lp.type = 'lowpass'; lp.frequency.value = 1100;
+    sea = ac.createGain(); sea.gain.value = 0; src.connect(lp).connect(sea).connect(master); src.start();
+  }
+  sea.gain.setTargetAtTime(v, ac.currentTime, time);
+}
 export const suspend = (off) => ac && (off ? ac.suspend() : ac.resume());
 export const setRain = (v, time = 1) => ac && rain.gain.setTargetAtTime(v, ac.currentTime, time);
 export const setDrone = (v, time = 0.6) => ac && drone.gain.setTargetAtTime(v, ac.currentTime, time);
@@ -72,6 +84,20 @@ export const sfx = {
   cloth: () => noise({ vol: 0.2, len: 0.35, freq: 900, q: 0.6 }),
   snore: () => { noise({ vol: 0.7, len: 0.8, freq: 190, q: 3 }); for (let i = 0; i < 9; i++) tone(74 + i * 2, { type: 'sawtooth', vol: 0.07, len: 0.07, at: i * 0.075 }); noise({ vol: 0.12, len: 0.5, freq: 1400, q: 1, at: 0.85 }); },
   yes: () => { tone(98, { vol: 0.3, len: 2.4, to: 49 }); tone(147, { vol: 0.12, len: 1.8, to: 73 }); },
+  coin: () => { tone(1980, { type: 'triangle', vol: 0.14, len: 0.09 }); tone(2640, { type: 'triangle', vol: 0.16, len: 0.4, at: 0.07 }); },
+  clink: () => { for (const f of [2100, 2780, 3300]) tone(f + Math.random() * 90, { vol: 0.07, len: 0.35, at: Math.random() * 0.06 }); },
+  gulp: () => { for (const a of [0, 0.22]) tone(150, { vol: 0.2, len: 0.12, to: 300, at: a }); },
+  // four strangers laughing at something you can't hear
+  laugh: (vol = 1) => { for (const [f, d] of [[150, 0], [120, 0.08], [190, 0.13], [135, 0.2]]) for (let i = 0; i < 6; i++) { const at = d + i * 0.17; tone(f * (1.2 - i * 0.04), { type: 'sawtooth', vol: 0.04 * vol, len: 0.1, to: f * 0.8, at, attack: 0.02 }); noise({ vol: 0.12 * vol, len: 0.1, freq: f * 6, q: 1.2, at }); } },
+  bell: () => { tone(1500, { vol: 0.1, len: 0.5 }); tone(1210, { vol: 0.09, len: 0.8, at: 0.14 }); },
+  knock: () => { for (const a of [0, 0.2]) { noise({ vol: 0.5, len: 0.06, freq: 260, q: 2, at: a }); tone(120, { vol: 0.2, len: 0.08, to: 80, at: a }); } },
+  shave: () => noise({ vol: 0.2, len: 0.28, freq: 3400, q: 1.2 }),
+  comb: () => { for (let i = 0; i < 7; i++) noise({ vol: 0.12, len: 0.03, freq: 2400 + i * 130, q: 4, at: i * 0.035 }); },
+  breath: () => noise({ vol: 0.3, len: 0.7, freq: 700, q: 0.5 }),
+  lightswitch: () => { noise({ vol: 0.6, len: 0.02, freq: 1800, q: 2 }); tone(90, { vol: 0.2, len: 0.06, to: 60 }); },
+  cough: (vol = 1) => { for (const a of [0, 0.3]) { noise({ vol: 0.35 * vol, len: 0.13, freq: 900, q: 1, at: a }); tone(300, { type: 'sawtooth', vol: 0.03 * vol, len: 0.1, to: 210, at: a }); } },
+  page: () => noise({ vol: 0.22, len: 0.3, freq: 2600, q: 0.6 }),
+  shut: () => { noise({ vol: 0.5, len: 0.1, freq: 220, q: 1 }); tone(75, { vol: 0.3, len: 0.2, to: 45 }); },
   // soft murmur per syllable
-  voice: (who) => { const f = { kid: 390, wife: 270, dad: 125, phone: 620 }[who] * (0.94 + Math.random() * 0.14); tone(f, { type: who === 'phone' ? 'square' : 'triangle', vol: who === 'phone' ? 0.015 : 0.075, len: 0.085, to: f * 0.93, attack: 0.015 }); },
+  voice: (who) => { const f = { kid: 390, wife: 270, dad: 125, phone: 620, friend: 155, tv: 210 }[who] * (0.94 + Math.random() * 0.14); tone(f, { type: who === 'phone' ? 'square' : 'triangle', vol: who === 'phone' ? 0.015 : 0.075, len: 0.085, to: f * 0.93, attack: 0.015 }); },
 };

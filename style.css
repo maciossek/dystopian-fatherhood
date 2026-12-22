@@ -23,6 +23,9 @@ button {
   min-height: 48px; padding: 8px 18px; touch-action: none; cursor: pointer;
 }
 .panel button { border-color: #8a6a44; color: #e6bd86; margin-top: 6px; }
+#lines { display: flex; flex-direction: column; gap: 10px; }
+.panel .quiet { border-color: transparent; background: none; color: #8a827a; margin-top: 0; }
+.panel button[hidden] { display: none; }
 button:hover { border-color: #8a8078; }
 button:focus-visible { outline: 2px solid #d49a58; outline-offset: 2px; }
 

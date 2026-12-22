@@ -2,10 +2,11 @@
 // You get the bed first. Everything after that is about losing it.
 import { approach, clamp, lerp } from './gfx.js';
 import { AT } from './art.js';
+import { Night } from './night.js';
+import { flatScene } from './flat.js';
 import { sfx, pluck, setRain, setDrone, setPad } from './audio.js';
 
-export const NIGHT_SECONDS = 25;
-const TUNE = [220, 261.6, 329.6, 440, 392, 329.6, 261.6, 246.9, 220, 329.6, 293.7, 246.9];
+export const TUNE = [220, 261.6, 329.6, 440, 392, 329.6, 261.6, 246.9, 220, 329.6, 293.7, 246.9];
 const PATIENCE = ["it's only for tonight.", 'my feet are cold.', 'please.', 'i can wait.'];
 // Each way of not answering buys a few seconds of sleep, and works once.
 const STALLS = [
@@ -16,32 +17,22 @@ const STALLS = [
 ];
 const BED_PHASES = ['lie', 'arrive', 'ask', 'stall', 'given'];
 
-export class Night1 {
-  constructor() {
-    this.phase = 'title';
-    this.t = 0; this.pt = 0; // total time, time in phase
-    this.left = NIGHT_SECONDS;
-    this.dad = { x: 404, v: 0, dir: -1, walk: 0, pose: 'stand', nod: 0, stun: 0, eyes: 'open' };
-    // mode: none, side (standing by the bed), bed, room
-    this.kid = { x: 84, foot: 158, mode: 'none', dir: -1, walk: 0, speed: 0, blink: false };
-    this.open = 0; this.noise = 0; this.lids = 0; this.fade = 0; this.black = false;
-    this.warm = 0.55; this.dawn = 0; this.hug = 0; this.peel = 0; this.lump = false; this.zoom = false;
+export class Night1 extends Night {
+  constructor(no = 1) {
+    super(no);
+    this.scene = flatScene; this.titled = true; this.fade = 0; this.bounds = [126, 462];
+    // kid.mode: none, side (standing by the bed), bed, room
+    Object.assign(this.dad, { x: 404 }); Object.assign(this.kid, { x: 84 });
+    this.open = 0; this.noise = 0; this.warm = 0.55; this.dawn = 0; this.hug = 0; this.peel = 0; this.lump = false;
     this.list = [{ t: 'text Martin' }, { t: 'play guitar' }, { t: 'sit down' }, { t: 'sleep' }];
     this.toys = [{ kind: 'lego', x: 362, live: true }, { kind: 'duck', x: 206, vx: 0 }, { kind: 'lego', x: 182, live: true }];
-    this.speech = null; this.timers = []; this.activity = null; this.auto = null;
-    this.notes = 0; this.lastNote = -9; this.strum = 0; this.typed = 0; this.phoneStep = 0; this.sat = 0;
-    this.hold = 0; this.idle = 0; this.patience = 0; this.stalls = 0; this.slept = 0; this.said = {};
-    this.clock = null; this.shake = 0;
+    this.activity = null; this.notes = 0; this.lastNote = -9; this.strum = 0; this.typed = 0; this.phoneStep = 0; this.sat = 0;
+    this.slept = 0; this.clock = null;
   }
 
-  go(phase) { this.phase = phase; this.pt = 0; }
-  after(s, fn) { this.timers.push({ at: this.t + s, fn }); }
-  say(who, text, extra = 1.4) { this.speech = { who, text, shown: 0, life: text.length / 20 + extra }; }
-  once(key, who, text) { if (this.said[key]) return false; this.said[key] = true; this.say(who, text); return true; }
   start() { this.go('play'); this.say('dad', "he's asleep.", 0.8); }
 
-  get asking() { return this.phase === 'ask'; }
-  get free() { return (this.phase === 'play' || this.phase === 'awake') && this.dad.stun <= 0; }
+  get walking() { return this.phase === 'play' || this.phase === 'awake'; }
   get inBed() { return BED_PHASES.includes(this.phase); }
   get showList() { return !this.inBed || this.list[3].mine; }
 
@@ -52,7 +43,7 @@ export class Night1 {
   }
 
   buttons() {
-    if (this.asking) return { main: 'Yes', side: STALLS[this.stalls]?.label };
+    if (this.asking) return super.buttons();
     if (!this.free) return {};
     const a = this.activity;
     if (a === 'phone') return { main: this.phoneStep === 1 ? 'Type' : undefined };
@@ -82,8 +73,6 @@ export class Night1 {
     if (n === 'phone') { sfx.buzz(); this.say('phone', 'Martin: you missed a good one'); }
     if (n === 'chair') { d.x = AT.chair; d.v = 0; d.dir = -1; d.pose = 'sit'; sfx.cloth(); this.go('morning'); }
   }
-  // The second button: whatever excuse is left.
-  side() { if (this.asking && STALLS[this.stalls]) this.startStall(); }
 
   stop() {
     if (!this.activity) return;
@@ -114,42 +103,10 @@ export class Night1 {
   }
   get draft() { return this.activity !== 'phone' || (this.phoneStep !== 1 && this.phoneStep !== 2) ? null : 'on my way!'.slice(0, this.typed); }
 
-  update(dt, input) {
-    this.t += dt; this.pt += dt;
-    this.fade = approach(this.fade, this.black || this.phase === 'out' || this.phase === 'card' ? 1 : 0, dt * (this.phase === 'out' ? 0.7 : 2.2));
-    this.strum = Math.max(0, this.strum - dt * 4); this.shake = Math.max(0, this.shake - dt * 3); this.noise = Math.max(0, this.noise - dt * 0.07);
-    this.kid.blink = this.t % 3.7 < 0.13;
-    if (this.speech) {
-      const s = this.speech, before = Math.floor(s.shown); s.shown += dt * 22; s.life -= dt;
-      if (Math.floor(s.shown) !== before && before % 3 === 0 && before < s.text.length) sfx.voice(s.who);
-      if (s.life < 0) this.speech = null;
-    }
-    if (this.phase === 'title') return;
-    const due = this.timers.filter((x) => x.at <= this.t);
-    this.timers = this.timers.filter((x) => x.at > this.t);
-    for (const x of due) x.fn();
-
-    this.move(dt, input);
+  tick(dt) {
+    this.strum = Math.max(0, this.strum - dt * 4); this.noise = Math.max(0, this.noise - dt * 0.07);
     for (const o of this.toys) this.toy(o, dt);
-    this[this.phase]?.(dt, input);
     if (this.inBed && this.phase !== 'given' && this.lids > 0.9) this.slept += dt;
-  }
-
-  move(dt, input) {
-    const d = this.dad;
-    if (d.stun > 0) { d.stun -= dt; d.v = 0; if (d.stun <= 0) d.pose = 'stand'; return; }
-    let want = this.free ? (input.right ? 1 : 0) - (input.left ? 1 : 0) : 0;
-    if (this.free && !want && input.goTo != null) { const g = input.goTo - d.x; if (Math.abs(g) < 3) input.goTo = null; else want = Math.sign(g); }
-    if (this.auto != null) { const g = this.auto - d.x; want = Math.abs(g) < 3 ? 0 : Math.sign(g) * 1.25; }
-    if (want && this.activity) this.stop();
-    if (this.activity || d.pose === 'sit' || d.pose === 'bed') return;
-    // Sleep-deprived: slow to start, slow to stop, slightly off course.
-    d.v = approach(d.v, want * (66 + Math.sin(this.t * 1.7) * 9), dt * (want ? 210 : 150));
-    d.x = clamp(d.x + d.v * dt, 126, 462);
-    if (Math.abs(d.v) > 2) d.dir = Math.sign(d.v);
-    const before = Math.floor(d.walk / Math.PI);
-    d.walk += Math.abs(d.v) * dt * 0.17;
-    if (Math.abs(d.v) < 4) d.walk = 0; else if (Math.floor(d.walk / Math.PI) !== before) sfx.step();
   }
 
   toy(o, dt) {
@@ -163,9 +120,8 @@ export class Night1 {
 
   // ---------- the evening ----------
   play(dt) {
-    const chair = this.activity === 'chair', before = Math.ceil(this.left);
-    this.left = Math.max(0, this.left - dt * (chair && this.lids > 0.5 ? 3 : 1)); // nodding off costs you
-    if (Math.ceil(this.left) !== before) sfx.tick(this.left < 6);
+    const chair = this.activity === 'chair';
+    this.countdown(dt, chair && this.lids > 0.5 ? 3 : 1); // nodding off costs you
     this.phone(dt);
     if (chair) { this.sat += dt; if (this.sat > 1.6) this.list[2].done = true; }
     // Heavier and heavier eyes near the end: bed should sound good by now.
@@ -203,28 +159,20 @@ export class Night1 {
     this.kid.mode = 'side';
     if (this.pt > 4.9) { this.dad.eyes = 'open'; this.lids = approach(this.lids, 0, dt * 1.1); }
     if (this.pt > 6.2) this.once('cant', 'kid', "i can't sleep.");
-    if (this.pt > 8.4) { this.say('kid', 'can i have your side?', 2.2); this.idle = 0; this.go('ask'); }
+    if (this.pt > 8.4) {
+      this.question({
+        text: 'can i have your side?', stalls: STALLS, patience: PATIENCE, almost: 'you were going to say it.', midway: ['wife', 'mm. stay.'], yes: () => this.give(),
+        // Her arm, the blanket, the warmth and the music all go with it.
+        drain: (h) => { this.warm = 1 - h; this.hug = clamp(1 - h * 1.25); this.peel = clamp(h * 1.15); setPad(0.2 * (1 - h), 0.12, h); setDrone(0.22 * h, 0.15); },
+      });
+    }
   }
 
   // ---------- the question ----------
   ask(dt, input) {
-    this.idle += dt;
     this.dad.eyes = 'open'; this.lump = false;
     this.lids = approach(this.lids, 0, dt * 1.6);
-    if (this.idle > 6.5 && !this.speech && this.patience < PATIENCE.length) { this.say('kid', PATIENCE[this.patience++]); this.idle = 0; }
-
-    // Holding "yes" is getting out of bed: her arm, the blanket, the warmth and the music all go with it.
-    // Let go and they come back.
-    const was = this.hold;
-    if (input.yes) { this.hold += dt / (1.1 + 2.4 * this.hold); this.idle = 0; this.pulled = Math.max(this.pulled || 0, this.hold); } else {
-      this.hold = approach(this.hold, 0, dt * 0.9);
-      if (was > 0 && this.pulled > 0.35) { this.after(0.9, () => { if (this.asking && !this.hold) this.once('almost', 'kid', 'you were going to say it.'); }); this.pulled = 0; }
-    }
-    const h = clamp(this.hold);
-    if (h > 0.42 && was <= 0.42 && input.yes) this.once('stay', 'wife', 'mm. stay.');
-    this.warm = 1 - h; this.hug = clamp(1 - h * 1.25); this.peel = clamp(h * 1.15);
-    setPad(0.2 * (1 - h), 0.12, h); setDrone(0.22 * h, 0.15);
-    if (this.hold >= 1) this.give();
+    super.ask(dt, input);
   }
 
   startStall() {
@@ -264,7 +212,7 @@ export class Night1 {
 
   // ---------- after ----------
   give() {
-    sfx.yes(); this.hold = 0; this.speech = null; this.say('dad', 'yes.', 1); this.go('given');
+    this.say('dad', 'yes.', 1); this.go('given');
     this.warm = 0; this.hug = 0; this.peel = 1; setPad(0, 0.4); setRain(0.05, 1);
     this.after(1.9, () => { this.black = true; setDrone(0.03, 1); });
     this.after(2.7, () => {
@@ -298,5 +246,21 @@ export class Night1 {
     if (this.pt > this.arrived + 3) this.once('tired', 'kid', 'you look tired.');
     if (this.pt > this.arrived + 5.4) this.go('out');
   }
-  fadeDone() { return this.phase === 'out' && this.fade >= 1; }
+
+  // ---------- for the renderer ----------
+  focus() { return this.phase === 'title' ? 330 : this.phase === 'morning' ? this.dad.x - 14 : this.dad.x + this.dad.dir * 12; }
+  speaker(who) {
+    const { kid: k, dad: d } = this;
+    if (who === 'kid') return k.mode === 'bed' ? [44, 97] : [k.x, k.mode === 'room' ? 98 : 97];
+    if (who === 'wife') return [28, 97];
+    if (who === 'phone') return [d.x - 14, 92];
+    return d.pose === 'bed' ? [40, 97] : [d.x, d.pose === 'sit' ? 86 : 78];
+  }
+  // keep the time visible when the wall clock is off screen
+  clockShown(x0, vw) { return this.phase === 'play' && (292 < x0 || 328 > x0 + vw); }
+  score() { return this.inBed && this.phase !== 'given' && this.slept > 0.2 && this.lids > 0.6 && `asleep 0:${String(Math.floor(this.slept)).padStart(2, '0')}`; }
+  result() {
+    const s = Math.max(1, Math.round(this.slept)), done = this.list.filter((l) => l.done).length;
+    return { lines: [`You did ${['nothing', 'one thing', 'two things', 'three things'][done]} for yourself.`, `You slept ${s} second${s === 1 ? '' : 's'}.`, 'He slept well.'], button: 'Try to have an evening' };
+  }
 }
