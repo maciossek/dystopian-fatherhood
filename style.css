@@ -40,6 +40,9 @@ button:focus-visible { outline: 2px solid #d49a58; outline-offset: 2px; }
 .acts .off { visibility: hidden; }
 #main.yes { color: #e6bd86; border-color: #8a6a44; }
 button.down { background: #2c2624; }
+#keys[hidden] { display: none !important; }
+.still .walk { visibility: hidden; }
+.still .walk button { pointer-events: none; }
 #keys { font-size: 13px; color: #8a827a; padding: 0 16px; display: none; }
 
 /* A mouse means a keyboard: drop the walk pad, show the keys. */

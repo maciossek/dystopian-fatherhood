@@ -1,5 +1,5 @@
 // All sound is synthesised. Every call is a no-op until unlock() runs from a tap or key press.
-let ac, master, rain, drone;
+let ac, master, rain, drone, pad, padOsc = [];
 
 export function unlock() {
   if (ac) { if (ac.state !== 'running') ac.resume(); return; }
@@ -17,6 +17,17 @@ export function unlock() {
 
   drone = ac.createGain(); drone.gain.value = 0; drone.connect(master);
   for (const f of [55, 58.6, 110.4]) { const o = ac.createOscillator(); o.frequency.value = f; const g = ac.createGain(); g.gain.value = f > 100 ? 0.25 : 0.5; o.connect(g).connect(drone); o.start(); }
+}
+// The sound of being comfortable. bend pulls it out of tune as you give it up.
+export function setPad(v, time = 0.6, bend = 0) {
+  if (!ac) return;
+  if (!pad) {
+    pad = ac.createGain(); pad.gain.value = 0;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; pad.connect(lp).connect(master);
+    padOsc = [110, 164.8, 220.6, 277.2, 329.6].map((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.value = 0.34 - i * 0.05; o.connect(g).connect(pad); o.start(); return o; });
+  }
+  pad.gain.setTargetAtTime(v, ac.currentTime, time);
+  padOsc.forEach((o, i) => o.detune.setTargetAtTime(-bend * (60 + i * 55), ac.currentTime, 0.1));
 }
 export const suspend = (off) => ac && (off ? ac.suspend() : ac.resume());
 export const setRain = (v, time = 1) => ac && rain.gain.setTargetAtTime(v, ac.currentTime, time);
@@ -51,7 +62,7 @@ export function pluck(freq, vol = 0.35) {
 export const sfx = {
   tick: (last) => { noise({ vol: last ? 0.35 : 0.14, len: 0.03, freq: last ? 1500 : 2200, q: 4 }); if (last) tone(70, { vol: 0.25, len: 0.16, to: 45 }); },
   step: () => noise({ vol: 0.16, len: 0.06, freq: 180, q: 1.5 }),
-  smallStep: () => noise({ vol: 0.1, len: 0.05, freq: 420, q: 1.5 }),
+  smallStep: (vol = 0.1) => noise({ vol, len: 0.05, freq: 420, q: 1.5 }),
   squeak: () => { tone(900, { type: 'triangle', vol: 0.22, len: 0.12, to: 1700 }); tone(1500, { type: 'triangle', vol: 0.18, len: 0.16, to: 800, at: 0.13 }); },
   ow: () => { noise({ vol: 0.5, len: 0.05, freq: 2600, q: 3 }); tone(190, { type: 'sawtooth', vol: 0.07, len: 0.25, to: 120, at: 0.05 }); },
   buzz: () => { for (const a of [0, 0.22]) tone(150, { type: 'square', vol: 0.04, len: 0.16, at: a }); },
@@ -59,6 +70,7 @@ export const sfx = {
   creak: () => { for (let i = 0; i < 9; i++) tone(150 + i * 11 + Math.random() * 30, { type: 'sawtooth', vol: 0.025, len: 0.07, at: i * 0.1 + Math.random() * 0.04 }); },
   click: () => noise({ vol: 0.3, len: 0.03, freq: 900, q: 3 }),
   cloth: () => noise({ vol: 0.2, len: 0.35, freq: 900, q: 0.6 }),
+  snore: () => { noise({ vol: 0.7, len: 0.8, freq: 190, q: 3 }); for (let i = 0; i < 9; i++) tone(74 + i * 2, { type: 'sawtooth', vol: 0.07, len: 0.07, at: i * 0.075 }); noise({ vol: 0.12, len: 0.5, freq: 1400, q: 1, at: 0.85 }); },
   yes: () => { tone(98, { vol: 0.3, len: 2.4, to: 49 }); tone(147, { vol: 0.12, len: 1.8, to: 73 }); },
   // soft murmur per syllable
   voice: (who) => { const f = { kid: 390, wife: 270, dad: 125, phone: 620 }[who] * (0.94 + Math.random() * 0.14); tone(f, { type: who === 'phone' ? 'square' : 'triangle', vol: who === 'phone' ? 0.015 : 0.075, len: 0.085, to: f * 0.93, attack: 0.015 }); },

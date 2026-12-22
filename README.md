@@ -1,6 +1,6 @@
 # Me Time
 
-A short, dark browser game about fatherhood. Your son is finally asleep. You have 45 seconds.
+A short, dark browser game about fatherhood. Your son is finally asleep. You have 25 seconds.
 
 Runs on phones and desktop. Plain JavaScript, no build step: every pixel and every sound is generated in code.
 

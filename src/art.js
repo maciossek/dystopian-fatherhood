@@ -38,10 +38,16 @@ export function staticLight() {
   for (let i = 0; i < m.length; i += 3) { m[i] = 0.055; m[i + 1] = 0.065; m[i + 2] = 0.1; }
   addLight(m, WORLD, H, { x: 215, y: 84, r: 125, i: 0.42, col: [0.4, 0.58, 0.95], steps: 7, poly: [[188, 92], [242, 92], [300, 180], [196, 180]] });
   addLight(m, WORLD, H, { x: 215, y: 60, r: 62, i: 0.16, col: [0.4, 0.58, 0.95], steps: 4 });
-  addLight(m, WORLD, H, { x: 138, y: 108, r: 104, i: 0.5, col: [1, 0.62, 0.34], steps: 7 });
+  addLight(m, WORLD, H, { x: 138, y: 108, r: 84, i: 0.26, col: [1, 0.62, 0.34], steps: 6 });
   addLight(m, WORLD, H, { x: 310, y: 62, r: 74, i: 0.4, col: [1, 0.3, 0.24], steps: 6 });
-  addLight(m, WORLD, H, { x: 62, y: 98, r: 66, i: 0.62, col: [1, 0.74, 0.5], steps: 6, sy: 1.2 });
   addLight(m, WORLD, H, { x: 434, y: 104, r: 52, i: 0.16, col: [0.7, 0.75, 0.95], steps: 4 });
+  return m;
+}
+
+// Warmth of the bed, faded in and out with how close you are to losing it.
+export function bedLight() {
+  const m = new Float32Array(WORLD * H * 3);
+  addLight(m, WORLD, H, { x: 48, y: 114, r: 74, i: 0.85, col: [1, 0.72, 0.48], steps: 8, sy: 1.5 });
   return m;
 }
 
@@ -49,6 +55,8 @@ export function doorLight() {
   const m = new Float32Array(WORLD * H * 3), col = [1, 0.72, 0.42];
   addLight(m, WORLD, H, { x: 434, y: 146, r: 250, i: 0.95, col, steps: 9, poly: [[420, 146], [448, 146], [402, 180], [190, 180]] });
   addLight(m, WORLD, H, { x: 434, y: 108, r: 170, i: 0.34, col, steps: 6, sy: 1.4 });
+  addLight(m, WORLD, H, { x: 172, y: 146, r: 150, i: 0.6, col, steps: 7, poly: [[172, 140], [172, 152], [20, 180], [20, 146]] });
+  addLight(m, WORLD, H, { x: 172, y: 120, r: 110, i: 0.13, col: [0.9, 0.75, 0.6], steps: 5 });
   return m;
 }
 
@@ -148,22 +156,39 @@ export function kid(c, x, { walk = 0, speed = 0, blink = false, shade = 1, y = F
   c.blit(b, x - 13, y - 40, { shade });
 }
 
-export function bed(c, { front = 'empty', hug = 0, t = 0 } = {}) {
-  const br = Math.round(Math.sin(t * 1.1) * 0.8);
+export function bed(c, { front = 'empty', hug = 0, t = 0, peel = 0, lump = false, awake = false } = {}) {
+  const br = Math.round(Math.sin(t * 1.1) * 0.8), s = Math.round(peel * 46);
   // wife at the back, pillow end left
   c.rect(16, 111, 26, 9, 0xb0b0ac).ell(28, 107, 7, 6, 0xd8b098).ell(24, 104, 7, 5, 0xa06c3c).rect(17, 104, 8, 11, 0xa06c3c).rect(30, 107, 3, 1, 0x5c3c38).rect(31, 110, 2, 1, 0xa05c58);
   c.poly([[40, 116], [54, 107 - br], [84, 106 - br], [108, 114], [116, 122], [116, 126], [40, 126]], 0x687c94);
   c.rect(15, 118, 26, 7, 0xd4d4d0);
   if (front === 'empty') c.poly([[42, 121], [78, 119], [116, 121], [116, 133], [42, 133]], 0x586c84).line(42, 121, 78, 119, 0x7c90a8);
   if (front === 'dad') {
-    c.ell(37, 118, 7, 5.4, SKIN).rect(29, 114, 6, 8, HAIR).rect(39, 117, 3, 1, 0x2c2024).rect(39, 120, 3, 1, 0x4c2c2c);
-    c.poly([[45, 120], [56, 112 + br], [84, 113 + br], [112, 118], [116, 122], [116, 133], [45, 133]], 0x586c84);
+    // on his back, so his face shows
+    c.ell(37, 118, 7, 5.4, SKIN).rect(29, 114, 5, 8, HAIR).rect(39, 112, 2, 2, SKIN).rect(42, 116, 2, 4, 0x9c8070);
+    if (awake) c.rect(36, 115, 3, 2, 0xf0e8dc).rect(37, 115, 1, 2, 0x100c10); else c.rect(36, 116, 3, 1, 0x4c3430);
+    if (s) c.rect(45, 124, 72, 10, 0xb8b8b4).poly([[44, 119], [54, 114], [78, 115], [84, 120], [84, 131], [44, 131]], ROBE).line(48, 122, 76, 122, ROBE2, 2).line(84, 124, 112, 126, 0x5c5862, 5);
+    c.poly([[45 + s, 120], [56 + s, 112 + br], [Math.max(84, 66 + s), 113 + br], [112, 118], [116, 122], [116, 133], [45 + s, 133]], 0x586c84).line(45 + s, 121, 45 + s, 132, 0x8ca0b8, 2);
+    if (lump) c.poly([[24, 124], [27, 110], [36, 105], [46, 110], [58, 113], [60, 133], [24, 133]], 0x586c84).line(28, 110, 36, 106, 0x7c90a8);
   }
   if (front === 'kid') {
     c.ell(38, 119, 6, 5, 0xe4c0a8).rect(32, 113, 11, 3, 0x4c382e).rect(31, 114, 4, 7, 0x4c382e).rect(39, 119, 3, 1, 0x4c3430).rect(40, 121, 2, 1, 0x9c6460);
     c.poly([[45, 121], [54, 116 + br], [70, 118 + br], [84, 122], [116, 122], [116, 133], [45, 133]], 0x586c84);
   }
-  if (hug > 0) c.line(66, 111, lerpInt(66, 50, hug), lerpInt(112, 122, hug), 0xb8a0a4, 4).rect(lerpInt(64, 47, hug), lerpInt(111, 121, hug), 4, 4, 0xd0a890);
+  if (hug > 0 && !lump) c.line(66, 111, lerpInt(66, 50, hug), lerpInt(110, 122, hug), 0xb8a0a4, 4).rect(lerpInt(64, 47, hug), lerpInt(109, 121, hug), 4, 4, 0xd0a890);
   c.rect(133, 118, 6, 6, 0x5c5048);
 }
+
+// Him in profile, standing at the edge of the bed.
+export function kidSide(c, x, foot, { dir = -1, walk = 0, speed = 0, blink = false, shade = 1 } = {}) {
+  const b = kidBuf.clear(), skin = 0xe4c0a8, sh = 0xb08c80, hair = 0x4c382e, p = 0x8c9cb4, q = 0xb0bccc, s = Math.sin(walk) * speed * 3;
+  b.line(13, 27, 13 + s, 37, p, 3).rect(10 + s, 38, 5, 2, skin).line(14, 27, 14 - s, 37, 0x74849c, 3).rect(11 - s, 38, 5, 2, sh);
+  b.rect(10, 14, 8, 14, q); for (let i = 15; i < 28; i += 3) b.rect(10, i, 8, 1, 0x5c7ca4);
+  b.line(14, 16, 15, 25, p, 2).rect(14, 26, 2, 2, skin).rect(14, 28, 3, 5, 0xa08c78).rect(14, 33, 1, 3, 0xa08c78).rect(16, 33, 1, 3, 0xa08c78);
+  b.rect(11, 12, 5, 3, sh).rect(8, 4, 10, 9, skin).rect(7, 8, 1, 2, skin).rect(14, 8, 1, 2, 0xcca890);
+  b.rect(8, 1, 10, 4, hair).rect(9, 0, 7, 1, hair).rect(14, 4, 6, 4, hair).rect(16, 8, 3, 3, hair).rect(7, 3, 3, 3, hair);
+  b.rect(9, blink ? 8 : 7, 2, blink ? 1 : 2, blink ? sh : 0x2c2428).rect(8, 11, 2, 1, 0x9c6460);
+  c.blit(b, x - 13, foot - 40, { flip: dir > 0, shade });
+}
+
 const lerpInt = (a, b, t) => Math.round(a + (b - a) * t);

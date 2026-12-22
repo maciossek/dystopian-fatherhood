@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="description" content="A short, dark game about fatherhood. 45 seconds a night, just for you.">
+<meta name="description" content="A short, dark game about fatherhood. A few seconds a night, just for you.">
 <title>Me Time</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%23000' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23d49a58' d='M2 1h4v7H2z'/%3E%3Cpath fill='%23000' d='M3 4h2v4H3z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -18,16 +18,16 @@
 
     <section id="title" class="panel">
       <h1>Me Time</h1>
-      <p>He's finally asleep.<br>You have 45 seconds.</p>
+      <p>He's finally asleep.<br>You have 25 seconds.</p>
       <button id="start">Close his door</button>
       <p class="hint">Best with sound, in the dark.</p>
     </section>
 
     <section id="end" class="panel" hidden>
       <h2>Night 1</h2>
-      <p>He slept well.</p>
       <p id="done"></p>
-      <p id="waited"></p>
+      <p id="slept"></p>
+      <p>He slept well.</p>
       <button id="again">Try to have an evening</button>
     </section>
   </div>
@@ -37,7 +37,7 @@
       <button id="left" aria-label="Walk left">&#9664;&#xFE0E;</button>
       <button id="right" aria-label="Walk right">&#9654;&#xFE0E;</button>
     </div>
-    <p id="keys">Arrows to walk. Space to act. Down to hide.</p>
+    <p id="keys">Arrows to walk. Space to act.</p>
     <div class="acts">
       <button id="side" class="off"></button>
       <button id="main" class="off"></button>
